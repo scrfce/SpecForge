@@ -1,0 +1,75 @@
+forge CampusBooking {
+  entity User { id: text; role: text; active: bool; }
+  entity Room { id: text; capacity: int; equipment: text; state: text; }
+  entity Booking { id: text; room: text; owner: text; start: int; finish: int; state: text; }
+  entity Department { id: text; title: text; }
+  entity Course { id: text; title: text; size: int; }
+  entity Request { id: text; author: text; state: text; }
+  entity Approval { id: text; request: text; decision: text; }
+  entity CalendarSlot { id: text; day: text; start: int; finish: int; }
+  entity Equipment { id: text; kind: text; available: bool; }
+  entity AuditEvent { id: text; action: text; at: int; }
+
+  machine Booking {
+    state Draft;
+    state Pending;
+    state Approved;
+    state Active;
+    state Finished;
+    state Cancelled;
+    state Rejected;
+    from Draft to Pending on submit;
+    from Pending to Approved on approve;
+    from Pending to Rejected on reject;
+    from Approved to Active on begin;
+    from Active to Finished on finish;
+    from Draft to Cancelled on cancel;
+    from Pending to Cancelled on cancel;
+    from Approved to Cancelled on cancel;
+  }
+  machine Room {
+    state Free;
+    state Reserved;
+    state Occupied;
+    state Closed;
+    from Free to Reserved on reserve;
+    from Reserved to Occupied on begin;
+    from Occupied to Free on release;
+    from Free to Closed on block;
+    from Closed to Free on unblock;
+  }
+
+  rule R-001 role Student can request Booking;
+  rule R-002 role Teacher can request Booking;
+  rule R-003 role Dispatcher can approve Booking;
+  rule R-004 Booking.state is Pending implies approval within 24 hours;
+  rule R-005 Booking.start is at least 60 minutes after now;
+  rule R-006 Booking.finish is after Booking.start;
+  rule R-007 capacity must cover Course.size;
+  rule R-008 Room.state cannot be Closed;
+  rule R-009 overlapping approved bookings are forbidden;
+  rule R-010 cancel before start is free;
+  rule R-011 cancel after start requires Dispatcher;
+  rule R-012 no-show after 15 minutes marks Booking Cancelled;
+  rule R-013 equipment must be available;
+  rule R-014 one user may hold at most 3 pending requests;
+  rule R-015 weekend bookings require Dispatcher;
+  rule R-016 booking duration cannot exceed 4 hours;
+  rule R-017 repeated submit is idempotent;
+  rule R-018 audit event is created after every transition;
+  rule R-019 negative capacity is invalid;
+  rule R-020 closed room cannot become Reserved;
+  rule R-021 deadline at exactly 24 hours is accepted;
+  rule R-022 start exactly 60 minutes ahead is accepted;
+  rule R-023 finish equal to start is rejected;
+  rule R-024 capacity equal to course size is accepted;
+
+  invariant I-001 Booking.finish > Booking.start;
+  invariant I-002 Room.capacity >= 0;
+  invariant I-003 every Approved Booking has non-overlapping interval;
+  invariant I-004 Closed Room has no Active Booking;
+  invariant I-005 every transition creates AuditEvent;
+  invariant I-006 Student cannot approve Booking;
+  invariant I-007 Booking duration <= 240;
+  invariant I-008 cancelled Booking cannot be Active;
+}
